@@ -25,11 +25,16 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
+import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.common.Tracks;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.okhttp.OkHttpDataSource;
+import androidx.media3.exoplayer.ExoPlaybackException;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.session.DefaultMediaNotificationProvider;
 import androidx.media3.session.MediaSession;
@@ -119,6 +124,7 @@ public final class PlaybackService extends MediaLibraryService {
     private OkHttpClient playbackHttp;
     private ExoPlayer localPlayback;
     private ConversionSource audioSource;
+    private Object missingAudio;
     private Object castOccurrence;
     private java.util.concurrent.atomic.AtomicReference<JSObject> castDelivery;
     private Runnable stopFadeProfileWatch, stopFadeOfflineWatch;
@@ -365,6 +371,12 @@ public final class PlaybackService extends MediaLibraryService {
                 if (source.getPlaybackState() == Player.STATE_READY) reconnect.ready();
                 if (events.containsAny(Player.EVENT_PLAYER_ERROR, Player.EVENT_PLAYBACK_STATE_CHANGED))
                     recoverInterruptedStream();
+                if (events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED,
+                        Player.EVENT_PLAYER_ERROR, Player.EVENT_PLAY_WHEN_READY_CHANGED)) {
+                    MediaItem item = source.getCurrentMediaItem();
+                    if (item != null && audioNeedsRecovery(source))
+                        main.post(() -> recoverUnusableAudio(item));
+                }
             }
             @Override public void onPlayWhenReadyChanged(boolean ready, int reason) {
                 if (!ready && radio != null) cancelRadio();
@@ -375,6 +387,7 @@ public final class PlaybackService extends MediaLibraryService {
                 }
             }
             @Override public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
+                missingAudio = null;
                 updateLoudness();
                 sound.primary.factor = sound.factor(item);
                 sleep.changedTrack(trackIdentity(item), reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
@@ -752,6 +765,68 @@ public final class PlaybackService extends MediaLibraryService {
             // byte offset can refer to different audio when Wi-Fi and cellular use different formats.
             localPlayback.prepare();
         }
+    }
+
+    static boolean audioNeedsRecovery(Player source) {
+        if (!source.getPlayWhenReady()
+                || source.getPlaybackSuppressionReason() != Player.PLAYBACK_SUPPRESSION_REASON_NONE) return false;
+        PlaybackException error = source.getPlayerError();
+        if (error != null) {
+            switch (error.errorCode) {
+                case PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED:
+                case PlaybackException.ERROR_CODE_DECODER_INIT_FAILED:
+                case PlaybackException.ERROR_CODE_DECODING_FAILED:
+                case PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES:
+                case PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+        Tracks tracks = source.getCurrentTracks();
+        return source.getPlaybackState() == Player.STATE_READY && !tracks.isEmpty()
+                && !tracks.isTypeSelected(C.TRACK_TYPE_AUDIO);
+    }
+
+    private void recoverUnusableAudio(MediaItem item) {
+        if (item != localPlayback.getCurrentMediaItem() || !player.destination().isEmpty()
+                || !audioNeedsRecovery(localPlayback)) return;
+        Object occurrence = trackIdentity(item);
+        Access owner = access;
+        JSObject delivery = audioSource.delivery(occurrence);
+        if (occurrence == null || ConversionSource.isAudioRetry(item)
+                || owner == null || !owner.allowsOnlineMedia() || StreamProfiles.active(this) == StreamProfiles.Path.OFFLINE
+                || !owner.permits(HttpUrl.parse(item.localConfiguration.uri.toString()), "stream/local/")
+                || (delivery != null && "converted".equals(delivery.optString("response")))) {
+            missingAudio = occurrence;
+            localPlayback.pause();
+            return;
+        }
+
+        String fileFormat = occurrence instanceof JSONObject ? ((JSONObject) occurrence).optString("format") : "";
+        int index = localPlayback.getCurrentMediaItemIndex();
+        long position = localPlayback.getPlayerError() == null ? 0 : localPlayback.getCurrentPosition();
+        localPlayback.replaceMediaItem(index, ConversionSource.audioRetry(item, recoveryFormat(localPlayback, fileFormat)));
+        localPlayback.seekTo(index, position);
+        localPlayback.prepare();
+    }
+
+    private static String recoveryFormat(Player player, String fileFormat) {
+        if (player.getPlayerError() instanceof ExoPlaybackException) {
+            Format format = ((ExoPlaybackException) player.getPlayerError()).rendererFormat;
+            if (format != null && MimeTypes.AUDIO_ALAC.equals(format.sampleMimeType)) return "alac";
+        }
+        // A playlist may omit codec metadata, even when the extractor identified the stream.
+        for (Tracks.Group group : player.getCurrentTracks().getGroups()) {
+            if (group.getType() != C.TRACK_TYPE_AUDIO) continue;
+            for (int i = 0; i < group.length; i++) {
+                String mime = group.getTrackFormat(i).sampleMimeType;
+                if (MimeTypes.AUDIO_ALAC.equals(mime)) return "alac";
+                if (MimeTypes.AUDIO_MPEG.equals(mime)) return "mp3";
+                if (MimeTypes.AUDIO_FLAC.equals(mime)) return "flac";
+            }
+        }
+        return fileFormat;
     }
 
     private void updateLoudness() {
@@ -1360,8 +1435,15 @@ public final class PlaybackService extends MediaLibraryService {
         result.put("bufferedRanges", bufferedRanges(track, duration));
         result.put("position", player.getCurrentPosition() / 1000.0);
         result.put("duration", duration);
-        result.put("error", !player.routeError().isEmpty() ? player.routeError()
-                : player.getPlayerError() == null ? JSONObject.NULL : "This track could not be played.");
+        MediaItem item = player.getCurrentMediaItem();
+        String audioError = player.routeError();
+        if (audioError.isEmpty() && current != null && current == missingAudio)
+            audioError = "No playable audio was found for this track.";
+        if (audioError.isEmpty() && player.getPlayerError() != null)
+            audioError = item != null && ConversionSource.isAudioRetry(item)
+                    ? "Could not play this track using DroppedNeedle conversion."
+                    : "This track could not be played.";
+        result.put("error", audioError.isEmpty() ? JSONObject.NULL : audioError);
         return result;
     }
 
