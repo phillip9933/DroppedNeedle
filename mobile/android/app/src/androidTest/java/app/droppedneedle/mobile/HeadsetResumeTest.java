@@ -144,13 +144,19 @@ public class HeadsetResumeTest {
         java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
         pixel.compress(android.graphics.Bitmap.CompressFormat.PNG,100,bytes);
         String key = OfflineStore.digest("two");
+        retainTone();
         try {
             local.companions().put(key, path, new OfflineCompanions.Image("image/png",bytes.toByteArray()),null,null);
             HeadsetAccount account = HeadsetAccount.read(context);
             android.net.Uri uri = CarArtworkProvider.uri(context.getPackageName() + ".car-art",
                     CarArtworkProvider.scope(account),account.server,track("two").put("artworkUrl", SERVER + path));
-            try (java.io.InputStream in = context.getContentResolver().openInputStream(uri)) {
-                android.graphics.Bitmap cover = android.graphics.BitmapFactory.decodeStream(in);
+            try (android.content.res.AssetFileDescriptor art = context.getContentResolver()
+                    .openTypedAssetFileDescriptor(uri, "image/*", null)) {
+                assertNotNull(art);
+                android.os.ParcelFileDescriptor image = art.getParcelFileDescriptor();
+                assertTrue(image.getStatSize() > 0);
+                assertEquals(0L, android.system.Os.lseek(image.getFileDescriptor(), 0, android.system.OsConstants.SEEK_SET));
+                android.graphics.Bitmap cover = android.graphics.BitmapFactory.decodeFileDescriptor(image.getFileDescriptor());
                 assertNotNull(cover);
                 assertTrue(android.graphics.Color.green(cover.getPixel(0,0)) > 240);
             }
