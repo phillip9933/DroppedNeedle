@@ -173,7 +173,7 @@ final class PlaybackSound {
                     });
                 return builder.build();
             }
-        };
+        }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
     }
 
     static final class GainProcessor extends BaseAudioProcessor {

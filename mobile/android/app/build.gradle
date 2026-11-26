@@ -2,6 +2,10 @@ apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 apply from: rootProject.file('gradle/android-updater.gradle')
 
+def alacSource = rootProject.file('third_party/alac')
+def alacWork = layout.buildDirectory.dir('intermediates/alac')
+def alacLibraries = layout.buildDirectory.dir('generated/alac/jni')
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
@@ -10,7 +14,11 @@ kotlin {
 
 android {
     namespace = "app.droppedneedle.mobile"
+    ndkVersion '28.2.13676358'
     sourceSets {
+        main.java.srcDir new File(alacSource, 'java')
+        main.assets.srcDir new File(alacSource, 'assets')
+        main.jniLibs.srcDir alacLibraries
         test.java.srcDir 'src/testSupport/java'
         androidTest.java.srcDir 'src/testSupport/java'
     }
@@ -36,6 +44,19 @@ android {
     }
 }
 
+def alacNdk = androidComponents.sdkComponents.ndkDirectory
+def buildAlacDecoder = tasks.register('buildAlacDecoder', Exec) {
+    inputs.files new File(alacSource, 'build.sh'), new File(alacSource, 'ffmpeg_jni.cc')
+    inputs.property 'ndkVersion', android.ndkVersion
+    inputs.property 'minSdk', rootProject.ext.minSdkVersion
+    outputs.dir alacLibraries
+    doFirst {
+        commandLine 'bash', new File(alacSource, 'build.sh'), alacNdk.get().asFile,
+                alacWork.get().asFile, alacLibraries.get().asFile, rootProject.ext.minSdkVersion.toString()
+    }
+}
+tasks.named('preBuild').configure { dependsOn buildAlacDecoder }
+
 repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
@@ -43,6 +64,7 @@ repositories {
 }
 
 dependencies {
+    compileOnly 'org.checkerframework:checker-qual:3.43.0'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
