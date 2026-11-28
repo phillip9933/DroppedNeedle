@@ -135,6 +135,10 @@ From **Library → Playlists → New playlist**, enter a name and choose **Smart
 
 **Playlist options** contains sorting and track count. New smart playlists can include up to 10,000 matching tracks. Existing lists keep their saved limit. A smaller cap such as 50 applies after the chosen sort. Shuffle plays those same matches in a fresh order. **Preview tracks** samples the result before you save. The first time you open a smart playlist, matches appear as DN returns them. The phone keeps the completed list for the next visit. After 15 minutes, opening it shows the saved tracks while DN checks for changes. Use **Refresh smart playlist** to check sooner. Changing its rules, sort or limit starts a new search. A pinned smart playlist opens the same list from Home. Offline playback uses available tracks on the device. Use **Play all** or **Shuffle all** to start a large playlist. Adding tracks to an existing queue still uses the mobile queue’s size limits.
 
+## Saved queues
+
+Open **Saved queues** from the player queue or Library → Playlists. Save, rename and delete queues on this device for the current DN account. Restoring a queue starts paused at the saved song and position with its repeat and shuffle order. Offline, the player asks before skipping songs without a local copy. Fully loaded queues and staged smart playlists can contain up to 10,000 track occurrences.
+
 ## Playback and storage
 
 In **Settings → Sound**, choose a **Music preset** for the signed-in listener. It stays on this phone and works offline. Enable **output EQ** to combine it with the current output's preset or custom bands. When both are active, the player adds their gains and reduces the combined peak to leave headroom. Set **Music preset** to **Off** to hear the output profile by itself.

@@ -36,6 +36,14 @@ public final class SmartQueueStoreTest {
                     java.nio.charset.StandardCharsets.ISO_8859_1);
             assertFalse(page.contains("Occurrence"));
 
+            JSONArray rows = store.readSavedPage(server, token, user, id, 9900, 10000);
+            assertEquals("track-4900", rows.getJSONObject(0).getString("id"));
+            assertEquals("track-4999", rows.getJSONObject(99).getString("id"));
+            try {
+                store.readSavedPage(server, token, "second-listener", id, 9900, 10000);
+                fail("IDs are private to the saved session");
+            } catch (javax.crypto.AEADBadTagException expected) { }
+
             SavedQueue saved = new SavedQueue(isolated);
             JSONObject archive = new JSONObject().put("revision", "fixture").put("tracks", new JSONArray())
                     .put("continuation", LibraryWindow.smart(id, 9600, 10000).state());

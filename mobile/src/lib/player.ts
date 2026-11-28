@@ -6,6 +6,7 @@ import { browserPlayer } from './player/browser';
 import type { EqualizerBridge } from './player/equalizer';
 import { nativePlayer as native } from './player/native';
 import { tr } from './i18n';
+import { stageNamedQueue } from './player/stageNamedQueue';
 
 export interface PlayerTrack {
 	/** Original occurrence in a smart playback snapshot, independent of duplicate song IDs. */
@@ -83,6 +84,16 @@ export interface PlayerState {
 	/** Buffered or cached portions of the current track, in seconds. */
 	bufferedRanges?: readonly { start: number; end: number }[];
 	queueVersion?: string;
+	queueServer?: string;
+	savedQueueSource?: {
+		snapshot: string;
+		loaded: number;
+		total: number;
+		order?: string;
+		shuffled: boolean;
+	};
+	queueUser?: string;
+	shuffleOrder?: number[];
 	upNext?: number[];
 	shuffled?: boolean;
 	hasPreviousQueue?: boolean;
@@ -132,6 +143,8 @@ export interface PlaybackBridge {
 			tracks: PlayerTrack[];
 			index: number;
 			placement?: QueuePlacement;
+			savedOrder?: number[];
+			savedRepeat?: RepeatMode;
 			positionSeconds?: number;
 			playing?: boolean;
 			profiles?: Profiles;
@@ -312,7 +325,12 @@ async function submitTracks(
 	access: PlayerAccess,
 	placement?: QueuePlacement,
 	continuation?: LibraryContinuation,
-	start?: { positionSeconds: number; playing: boolean }
+	start?: {
+		positionSeconds: number;
+		playing: boolean;
+		savedOrder?: number[];
+		savedRepeat?: RepeatMode;
+	}
 ) {
 	window.dispatchEvent(new Event('dn-playback-intent'));
 	if (!Number.isInteger(index) || index < 0 || index >= tracks.length)
@@ -353,6 +371,28 @@ export const player = {
 		access: PlayerAccess,
 		continuation?: LibraryContinuation
 	) => submitTracks(tracks, index, access, undefined, continuation),
+	namedQueueState: () => backend.getState(),
+	restoreNamedQueue: async (
+		tracks: PlayerTrack[],
+		index: number,
+		positionSeconds: number,
+		savedRepeat: RepeatMode,
+		savedOrder: number[] | undefined,
+		access: PlayerAccess,
+		signal: AbortSignal
+	) => {
+		const initial = queueRevision;
+		const batch = await stageNamedQueue(access, tracks, index, savedOrder, signal);
+		if (initial !== queueRevision)
+			throw Error(tr('The queue changed during restore.', '復元中にキューが変更されました。'));
+		signal.throwIfAborted();
+		return submitTracks(batch.tracks, batch.index, access, undefined, batch.continuation, {
+			positionSeconds,
+			playing: false,
+			savedRepeat,
+			savedOrder: batch.order
+		});
+	},
 	resumeQueue: (
 		tracks: PlayerTrack[],
 		index: number,

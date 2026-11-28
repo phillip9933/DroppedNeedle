@@ -107,6 +107,13 @@ final class SmartQueueStore {
         return new LibraryWindow.Batch(LibraryWindow.smart(snapshot, start + count, cursor.total, order), new JSONArray(items));
     }
 
+    JSONArray readSavedPage(String server, String token, String userId, String snapshot, int start, int total)
+            throws IOException, GeneralSecurityException, JSONException {
+        if (!validId(snapshot) || total < 1 || total > MAX || start < 0 || start >= total || start % PAGE != 0)
+            throw new IOException("Invalid saved queue page.");
+        return readPage(key(server, token, userId), snapshot, start, total);
+    }
+
     JSONArray carPage(HeadsetAccount owner, String snapshot, int start, int total)
             throws IOException, GeneralSecurityException, JSONException {
         if (!validId(snapshot)) throw new IOException("Invalid car playlist.");

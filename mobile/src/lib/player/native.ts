@@ -71,6 +71,9 @@ export const nativePlayer = registerPlugin<
 				active: boolean;
 				spectrum?: boolean;
 			}): Promise<{ left?: number; right?: number; bands?: number[] }>;
+			readSmartQueuePage(
+				options: PlayerAccess & { snapshot: string; start: number; total: number }
+			): Promise<{ tracks: PlayerTrack[] }>;
 			storeSmartPage(
 				options: PlayerAccess & {
 					snapshot: string;

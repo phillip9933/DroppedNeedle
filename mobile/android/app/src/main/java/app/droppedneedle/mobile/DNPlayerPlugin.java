@@ -109,11 +109,26 @@ public final class DNPlayerPlugin extends Plugin {
         });
     }
 
+    @PluginMethod public void readSmartQueuePage(PluginCall call) {
+        SavedQueue.io(() -> {
+            try {
+                JSObject result = new JSObject();
+                result.put("tracks", new SmartQueueStore(getContext()).readSavedPage(call.getString("serverUrl"),
+                        call.getString("token"), call.getString("userId"), call.getString("snapshot"),
+                        call.getInt("start", -1), call.getInt("total", -1)));
+                call.resolve(result);
+            } catch (Exception error) {
+                call.reject("Could not read the saved queue page.", error);
+            }
+        });
+    }
+
     @PluginMethod public void setQueue(PluginCall call) {
         execute(call, p -> {
             p.setQueue(call.getString("serverUrl"), call.getString("token"), call.getString("userId"), call.getArray("tracks"),
                     call.getInt("index", -1), call.getString("placement"), call.getObject("profiles"), call.getObject("continuation"),
-                    call.getDouble("positionSeconds", 0.0), call.getBoolean("playing", true));
+                    call.getDouble("positionSeconds", 0.0), call.getBoolean("playing", true),
+                    call.getArray("savedOrder"), call.getString("savedRepeat"));
             JSObject result = p.snapshot();
             p.afterWrite(() -> call.resolve(result));
         });

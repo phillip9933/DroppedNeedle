@@ -57,6 +57,7 @@ import javax.crypto.SecretKey;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -657,6 +658,12 @@ public final class PlaybackService extends MediaLibraryService {
     void setQueue(String address, String token, @Nullable String userId, JSArray queue, int index,
             @Nullable String placement, @Nullable JSONObject profiles, @Nullable JSONObject continuation,
             double positionSeconds, boolean playing) throws JSONException {
+        setQueue(address, token, userId, queue, index, placement, profiles, continuation, positionSeconds, playing, null, null);
+    }
+
+    void setQueue(String address, String token, @Nullable String userId, JSArray queue, int index,
+            @Nullable String placement, @Nullable JSONObject profiles, @Nullable JSONObject continuation,
+            double positionSeconds, boolean playing, @Nullable JSONArray ranks, @Nullable String savedRepeat) throws JSONException {
         if (!Double.isFinite(positionSeconds) || positionSeconds < 0) throw new IllegalArgumentException("Invalid playback position.");
         if (queue == null || index < 0 || index >= queue.length()) {
             throw new IllegalArgumentException("Choose a track to play.");
@@ -674,6 +681,21 @@ public final class PlaybackService extends MediaLibraryService {
         }
         Access owner = append ? access : next;
         ArrayList<MediaItem> items = items(owner, queue);
+        int repeat = repeatMode();
+        if (savedRepeat != null) {
+            if (placement != null || continuation != null && !continuation.has("smartSnapshot")) throw new IllegalArgumentException("Invalid saved queue.");
+            switch (savedRepeat) {
+                case "off": repeat = Player.REPEAT_MODE_OFF; break;
+                case "one": repeat = Player.REPEAT_MODE_ONE; break;
+                case "all": repeat = Player.REPEAT_MODE_ALL; break;
+                default: throw new IllegalArgumentException("Invalid repeat mode.");
+            }
+        }
+        if (ranks != null) {
+            QueueOrder checked = new QueueOrder();
+            checked.restore(items, ranks);
+            if (savedRepeat == null || !checked.shuffled()) throw new IllegalArgumentException("Invalid saved shuffle order.");
+        }
         LibraryWindow window = LibraryWindow.parse(continuation, items.size());
         if (window != null && window.smartSnapshot != null) {
             for (int i = 0; i < items.size(); i++)
@@ -708,11 +730,12 @@ public final class PlaybackService extends MediaLibraryService {
         previousQueue = same && player.getMediaItemCount() > 0 ? archive(true) : null;
         cancelRadio();
         order.reset();
+        if (ranks != null) order.restore(items, ranks);
         if (placement != null && !"end".equals(placement)) order.mark(items.subList(index + 1, items.size()));
         changingWindow = true;
         try {
-            int repeat = repeatMode();
             detachWindow();
+            if (savedRepeat != null) player.setShuffleModeEnabled(false);
             sleep.changedTrack(null);
             attach(next);
             pager.attach(window, next.base, next.apiPath, next.token);
@@ -1460,6 +1483,21 @@ public final class PlaybackService extends MediaLibraryService {
         result.put("queueVersion", queueVersion);
         if (includeQueue) {
             result.put("tracks", queueTracks());
+            if (access != null) {
+                result.put("queueServer", access.base.toString());
+                result.put("queueUser", access.userId);
+            }
+            if (order.shuffled()) result.put("shuffleOrder", order.save(player));
+            LibraryWindow smart = pager.smartWindow();
+            if (smart != null && !order.shuffled() && order.extraCount() == 0) {
+                JSObject source = new JSObject();
+                source.put("snapshot", smart.smartSnapshot);
+                source.put("total", smart.total);
+                source.put("loaded", smart.loaded);
+                source.put("shuffled", smart.smartOrder != null && smart.smartOrder.shuffled);
+                if (smart.smartOrder != null) source.put("order", smart.smartOrder.packed);
+                result.put("savedQueueSource", source);
+            }
             result.put("upNext", order.pending(player));
         }
         result.put("repeat", repeat == Player.REPEAT_MODE_ONE ? "one" : repeat == Player.REPEAT_MODE_ALL ? "all" : "off");
