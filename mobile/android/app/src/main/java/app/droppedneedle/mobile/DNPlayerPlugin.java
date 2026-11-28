@@ -192,6 +192,11 @@ public final class DNPlayerPlugin extends Plugin {
         execute(call, p -> call.resolve(p.equalizer().assign(call.getString("outputId"),call.getBoolean("assigned",false))));
     }
 
+    @PluginMethod public void setMusicEqualizer(PluginCall call) {
+        execute(call, p -> call.resolve(p.equalizer().configureMusic(call.getString("owner"),
+                call.getString("preset"), call.getArray("levels"))));
+    }
+
     @PluginMethod public void getEqualizer(PluginCall call) {
         execute(call, p -> call.resolve(p.equalizer().read()));
     }

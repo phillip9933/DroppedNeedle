@@ -743,6 +743,7 @@ public final class PlaybackService extends MediaLibraryService {
         sound.loudness.reset();
         access = next;
         fades.setOwner(next.base.toString(), next.userId);
+        equalizer.account(next.base.toString(), next.userId);
         autoplay = autoplaySetting(next.base.toString(), next.userId, null);
         stopFadeWatches();
         stopFadeProfileWatch = next.profiles.watch(() -> { fades.sourceChanged(); updateReadAhead(); });
@@ -1186,6 +1187,7 @@ public final class PlaybackService extends MediaLibraryService {
             sound.loudness.reset();
             access = null;
             fades.setOwner(null, null);
+            equalizer.account("", null);
             player.setRepeatMode(Player.REPEAT_MODE_OFF);
             stopSelf();
             return persisted;
