@@ -128,7 +128,7 @@ public final class DNPlayerPlugin extends Plugin {
             p.setQueue(call.getString("serverUrl"), call.getString("token"), call.getString("userId"), call.getArray("tracks"),
                     call.getInt("index", -1), call.getString("placement"), call.getObject("profiles"), call.getObject("continuation"),
                     call.getDouble("positionSeconds", 0.0), call.getBoolean("playing", true),
-                    call.getArray("savedOrder"), call.getString("savedRepeat"));
+                    call.getArray("savedOrder"), call.getString("savedRepeat"), call.getArray("savedUpNext"));
             JSObject result = p.snapshot();
             p.afterWrite(() -> call.resolve(result));
         });

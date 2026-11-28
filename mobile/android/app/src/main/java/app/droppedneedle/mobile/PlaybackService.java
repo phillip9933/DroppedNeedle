@@ -658,12 +658,12 @@ public final class PlaybackService extends MediaLibraryService {
     void setQueue(String address, String token, @Nullable String userId, JSArray queue, int index,
             @Nullable String placement, @Nullable JSONObject profiles, @Nullable JSONObject continuation,
             double positionSeconds, boolean playing) throws JSONException {
-        setQueue(address, token, userId, queue, index, placement, profiles, continuation, positionSeconds, playing, null, null);
+        setQueue(address, token, userId, queue, index, placement, profiles, continuation, positionSeconds, playing, null, null, null);
     }
 
     void setQueue(String address, String token, @Nullable String userId, JSArray queue, int index,
             @Nullable String placement, @Nullable JSONObject profiles, @Nullable JSONObject continuation,
-            double positionSeconds, boolean playing, @Nullable JSONArray ranks, @Nullable String savedRepeat) throws JSONException {
+            double positionSeconds, boolean playing, @Nullable JSONArray ranks, @Nullable String savedRepeat, @Nullable JSONArray savedUpNext) throws JSONException {
         if (!Double.isFinite(positionSeconds) || positionSeconds < 0) throw new IllegalArgumentException("Invalid playback position.");
         if (queue == null || index < 0 || index >= queue.length()) {
             throw new IllegalArgumentException("Choose a track to play.");
@@ -731,6 +731,7 @@ public final class PlaybackService extends MediaLibraryService {
         cancelRadio();
         order.reset();
         if (ranks != null) order.restore(items, ranks);
+        order.restorePending(items, index, savedUpNext);
         if (placement != null && !"end".equals(placement)) order.mark(items.subList(index + 1, items.size()));
         changingWindow = true;
         try {

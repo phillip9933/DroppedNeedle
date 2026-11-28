@@ -137,7 +137,7 @@ From **Library → Playlists → New playlist**, enter a name and choose **Smart
 
 ## Saved queues
 
-Open **Saved queues** from the player queue or Library → Playlists. Save, rename and delete queues on this device for the current DN account. Restoring a queue starts paused at the saved song and position with its repeat and shuffle order. Offline, the player asks before skipping songs without a local copy. Fully loaded queues and staged smart playlists can contain up to 10,000 track occurrences.
+Open **Saved queues** from the player queue or Library → Playlists. Save, rename and delete queues on this device for the current DN account. Restoring a queue starts paused at the saved song and position with its repeat mode, shuffle order and Up Next selections. Offline, the player asks before skipping songs without a local copy. Fully loaded queues and staged smart playlists can contain up to 10,000 track occurrences.
 
 ## Playback and storage
 
