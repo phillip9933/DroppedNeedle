@@ -37,6 +37,7 @@ public final class PlaybackFadesTest {
                 fades[0] = new PlaybackFades(preferenceContext, audio, () -> null, () -> false);
                 assertEquals(500, fades[0].settings().optInt("fadeInMs"));
                 assertEquals(500, fades[0].settings().optInt("fadeOutMs"));
+                assertEquals(8000, fades[0].settings().optInt("smartMaxMs"));
                 audio.addListener(new Player.Listener() {
                     @Override public void onVolumeChanged(float volume) {
                         if (audio.getCurrentPosition() >= 400 && volume >= .98f) full.complete(true);
@@ -56,7 +57,7 @@ public final class PlaybackFadesTest {
             test.runOnMainSync(() -> {
                 fades[0].release();
                 fades[0] = new PlaybackFades(preferenceContext, player[0], () -> null, () -> false);
-                fades[0].configure(0, null, true);
+                fades[0].configure(0, null, true, 12000);
                 assertEquals(500, fades[0].settings().optInt("fadeOutMs"));
                 assertFalse(fades[0].settings().has("milliseconds"));
                 fades[0].release();
@@ -64,7 +65,9 @@ public final class PlaybackFadesTest {
                 assertEquals(0, fades[0].settings().optInt("fadeInMs"));
                 assertEquals(500, fades[0].settings().optInt("fadeOutMs"));
                 assertTrue(fades[0].settings().optBoolean("smart"));
-                fades[0].configure(0, 0, false);
+                assertEquals(12000, fades[0].settings().optInt("smartMaxMs"));
+                fades[0].configure(0, 0, false, null);
+                assertEquals(12000, fades[0].settings().optInt("smartMaxMs"));
                 assertEquals(1.0f, player[0].getVolume(), 0.001f);
             });
         } finally {

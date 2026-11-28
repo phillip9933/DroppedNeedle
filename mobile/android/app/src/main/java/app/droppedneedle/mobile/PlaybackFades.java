@@ -33,7 +33,7 @@ final class PlaybackFades implements Player.Listener {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Supplier<SmartFadeAudio.Reader> analysis;
     private final BooleanSupplier permitsMix;
-    private int fadeIn, fadeOut;
+    private int fadeIn, fadeOut, smartMaxMs;
     private boolean smart, advancing, closed, updating;
     private Boundary upcoming, mixing;
     private MediaItem gaplessIntro;
@@ -67,6 +67,7 @@ final class PlaybackFades implements Player.Listener {
         fadeIn = allowed(preferences.getInt("fadeInMs", previous));
         fadeOut = allowed(preferences.getInt("fadeOutMs", previous));
         smart = preferences.getBoolean("smart", false);
+        smartMaxMs = SmartFadePlan.limit(preferences.getInt("smartMaxMs", SmartFadePlan.DEFAULT_LIMIT_MS));
         player.addListener(this);
         refresh();
     }
@@ -83,11 +84,12 @@ final class PlaybackFades implements Player.Listener {
         settings.put("fadeInMs", fadeIn);
         settings.put("fadeOutMs", fadeOut);
         settings.put("smart", smart);
+        settings.put("smartMaxMs", smartMaxMs);
         if (fadeIn == fadeOut) settings.put("milliseconds", fadeIn);
         return settings;
     }
 
-    void configure(Integer in, Integer out, Boolean automatic) {
+    void configure(Integer in, Integer out, Boolean automatic, Integer maximum) {
         if (in != null) fadeIn = allowed(in);
         if (out != null) fadeOut = allowed(out);
         if (automatic != null && smart != automatic) {
@@ -96,8 +98,15 @@ final class PlaybackFades implements Player.Listener {
             finishMix();
             gaplessIntro = null;
         }
+        if (maximum != null) {
+            int limit = SmartFadePlan.limit(maximum);
+            if (limit != smartMaxMs) {
+                smartMaxMs = limit;
+                discardUpcoming();
+            }
+        }
         preferences.edit().remove("milliseconds").putInt("fadeInMs", fadeIn)
-                .putInt("fadeOutMs", fadeOut).putBoolean("smart", smart).apply();
+                .putInt("fadeOutMs", fadeOut).putBoolean("smart", smart).putInt("smartMaxMs", smartMaxMs).apply();
         refresh();
     }
 
@@ -156,13 +165,14 @@ final class PlaybackFades implements Player.Listener {
         TrackWaveform.Job job = new TrackWaveform.Job("transition", 32_000);
         pair.job = job;
         SmartFadeAudio.Reader reader = analysis.get(); // captures this queue's authenticated account
+        int limit = smartMaxMs;
         worker.execute(() -> {
             try {
-                SmartFadeAudio.Edge outgoing = reader.read(pair.from, true, job);
+                SmartFadeAudio.Edge outgoing = reader.read(pair.from, true, limit, job);
                 job.check();
-                SmartFadeAudio.Edge incoming = reader.read(pair.to, false, job);
+                SmartFadeAudio.Edge incoming = reader.read(pair.to, false, limit, job);
                 job.check();
-                int overlap = SmartFadePlan.overlap(outgoing.rms, incoming.rms, outgoing.duration, incoming.duration);
+                int overlap = SmartFadePlan.overlap(outgoing.rms, incoming.rms, outgoing.duration, incoming.duration, limit);
                 main.post(() -> measured(pair, outgoing, overlap));
             } catch (IOException | RuntimeException ignored) {
                 // Independent fades continue when an edge cannot be measured.

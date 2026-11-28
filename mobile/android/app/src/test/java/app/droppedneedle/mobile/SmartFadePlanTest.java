@@ -8,11 +8,19 @@ public final class SmartFadePlanTest {
     @Test public void quietRunsAreMeasuredFromTheBoundaryAndCappedForShortSongs() {
         float[] tail = {.012f, .023f, .035f, .04f, .1f, .02f};
         float[] head = {0, .008f, .03f, .16f};
-        assertEquals(700, SmartFadePlan.overlap(tail, head, 10000, 10000));
-        assertEquals(500, SmartFadePlan.overlap(tail, head, 1000, 1200));
-        assertEquals(0, SmartFadePlan.overlap(tail, head, 600, 1200));
-        assertEquals(0, SmartFadePlan.overlap(new float[]{.2f, 0}, new float[]{0, .2f}, 10000, 10000));
-        assertEquals(8000, SmartFadePlan.overlap(new float[80], new float[80], 60000, 60000));
+        assertEquals(700, SmartFadePlan.overlap(tail, head, 10000, 10000, SmartFadePlan.DEFAULT_LIMIT_MS));
+        assertEquals(500, SmartFadePlan.overlap(tail, head, 1000, 1200, SmartFadePlan.DEFAULT_LIMIT_MS));
+        assertEquals(0, SmartFadePlan.overlap(tail, head, 600, 1200, SmartFadePlan.DEFAULT_LIMIT_MS));
+        assertEquals(0, SmartFadePlan.overlap(new float[]{.2f, 0}, new float[]{0, .2f}, 10000, 10000, SmartFadePlan.DEFAULT_LIMIT_MS));
+        assertEquals(8000, SmartFadePlan.overlap(new float[80], new float[80], 60000, 60000, SmartFadePlan.DEFAULT_LIMIT_MS));
+    }
+
+    @Test public void smartOverlapRespectsSettingAndShorterTrack() {
+        float[] quiet = new float[120];
+        assertEquals(2000, SmartFadePlan.overlap(quiet, quiet, 60000, 60000, 2000));
+        assertEquals(12000, SmartFadePlan.overlap(quiet, quiet, 60000, 60000, 12000));
+        assertEquals(5000, SmartFadePlan.overlap(quiet, quiet, 10000, 60000, 12000));
+        assertEquals(SmartFadePlan.DEFAULT_LIMIT_MS, SmartFadePlan.limit(3000));
     }
 
     @Test public void albumSequencingRequiresAnIdentityAndTrackNumbers() throws Exception {

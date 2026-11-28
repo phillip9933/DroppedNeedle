@@ -169,7 +169,8 @@ public final class DNPlayerPlugin extends Plugin {
     @PluginMethod public void setTrackFade(PluginCall call) {
         execute(call, p -> {
             Integer legacy = call.getInt("milliseconds");
-            p.fades().configure(call.getInt("fadeInMs", legacy), call.getInt("fadeOutMs", legacy), call.getBoolean("smart"));
+            p.fades().configure(call.getInt("fadeInMs", legacy), call.getInt("fadeOutMs", legacy),
+                    call.getBoolean("smart"), call.getInt("smartMaxMs"));
             call.resolve();
         });
     }

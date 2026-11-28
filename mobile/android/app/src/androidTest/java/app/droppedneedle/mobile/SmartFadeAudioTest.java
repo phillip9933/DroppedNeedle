@@ -58,13 +58,13 @@ public final class SmartFadeAudioTest {
                     .body(ResponseBody.create(MediaType.get("audio/wav"), Arrays.copyOfRange(data, first, last + 1))).build();
         }).build();
         TrackWaveform.Job job = new TrackWaveform.Job("fixture");
-        SmartFadeAudio.Edge tail = SmartFadeAudio.online(owner, track, track, 120000, true, http, job);
-        SmartFadeAudio.Edge head = SmartFadeAudio.online(owner, track, track, 120000, false, http, job);
-        assertEquals(2000, SmartFadePlan.overlap(tail.rms, head.rms, tail.duration, head.duration));
+        SmartFadeAudio.Edge tail = SmartFadeAudio.online(owner, track, track, 120000, true, SmartFadePlan.DEFAULT_LIMIT_MS, http, job);
+        SmartFadeAudio.Edge head = SmartFadeAudio.online(owner, track, track, 120000, false, SmartFadePlan.DEFAULT_LIMIT_MS, http, job);
+        assertEquals(2000, SmartFadePlan.overlap(tail.rms, head.rms, tail.duration, head.duration, SmartFadePlan.DEFAULT_LIMIT_MS));
         assertTrue("Range reads must retrieve less than a whole song", read.get() < music.length);
         Uri other = Uri.parse(base + "/api/v3/stream/local/slower");
-        SmartFadeAudio.Edge different = SmartFadeAudio.online(owner, other, other, 120000, false, http, job);
-        assertEquals(0, SmartFadePlan.overlap(tail.rms, different.rms, tail.duration, different.duration));
+        SmartFadeAudio.Edge different = SmartFadeAudio.online(owner, other, other, 120000, false, SmartFadePlan.DEFAULT_LIMIT_MS, http, job);
+        assertEquals(0, SmartFadePlan.overlap(tail.rms, different.rms, tail.duration, different.duration, SmartFadePlan.DEFAULT_LIMIT_MS));
         assertEquals(0, owner.offline.snapshot().getJSONArray("items").length());
         int used = read.get();
         owner.offline.configure(owner.offline.options().put("offlineOnly", true));
@@ -91,7 +91,7 @@ public final class SmartFadeAudioTest {
                                 MediaType.get(format.equals("mp3") ? "audio/mpeg" : "audio/ogg"), bytes)).build();
             }).build();
             Uri selected = track.buildUpon().appendQueryParameter("format", format).appendQueryParameter("max_bitrate","96").build();
-            SmartFadeAudio.Edge tail = SmartFadeAudio.online(owner, track, selected, 180000, true, http, new TrackWaveform.Job("live"));
+            SmartFadeAudio.Edge tail = SmartFadeAudio.online(owner, track, selected, 180000, true, SmartFadePlan.DEFAULT_LIMIT_MS, http, new TrackWaveform.Job("live"));
             assertEquals(80, tail.rms.length);
             for (float rms : tail.rms) assertTrue(rms <= .063f);
             assertEquals(180000, tail.duration);

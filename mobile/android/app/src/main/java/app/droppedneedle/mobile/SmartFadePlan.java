@@ -4,8 +4,15 @@ import org.json.JSONObject;
 
 /** RMS windows are ordered from the cut into the song, for both the head and the tail. */
 final class SmartFadePlan {
-    static final int MAX_MS = 8000;
+    static final int DEFAULT_LIMIT_MS = 8000;
     static final int BIN_MS = 100;
+
+    static int limit(int value) {
+        switch (value) {
+            case 2000: case 4000: case 6000: case 8000: case 10000: case 12000: return value;
+            default: return DEFAULT_LIMIT_MS;
+        }
+    }
 
     private static int quiet(float[] bins) {
         int ms = 0;
@@ -16,8 +23,8 @@ final class SmartFadePlan {
         return ms < 200 ? 0 : ms;
     }
 
-    static int overlap(float[] tail, float[] head, long outgoingMs, long incomingMs) {
-        long limit = Math.min(MAX_MS, Math.min(outgoingMs, incomingMs) / 2);
+    static int overlap(float[] tail, float[] head, long outgoingMs, long incomingMs, int limitMs) {
+        long limit = Math.min(limitMs, Math.min(outgoingMs, incomingMs) / 2);
         int ms = (int) Math.min(limit, quiet(tail) + quiet(head));
         if (ms >= 400) return ms;
         Pulses outgoing = Pulses.measure(tail, true), incoming = Pulses.measure(head, false);

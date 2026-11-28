@@ -271,7 +271,7 @@ public final class PlaybackInterruptionTest {
                 assertTrue(connected.await(10, TimeUnit.SECONDS));
                 instrumentation.runOnMainSync(() -> {
                     previous[0] = playback.fades().settings();
-                    playback.fades().configure(0, 0, true);
+                    playback.fades().configure(0, 0, true, SmartFadePlan.DEFAULT_LIMIT_MS);
                     player.addListener(new Player.Listener() {
                         @Override public void onPositionDiscontinuity(Player.PositionInfo old, Player.PositionInfo current, int reason) {
                             if (old.mediaItem != null && current.mediaItem != null && old.mediaItem.mediaId.equals("outgoing")
@@ -305,7 +305,7 @@ public final class PlaybackInterruptionTest {
                         () -> !player.getPlayWhenReady() && playback.snapshot().isNull("sleepTimer"));
                 assertEquals("Sleep prevented an early handoff", 1, transitions.get());
                 instrumentation.runOnMainSync(() -> {
-                    playback.fades().configure(500, 8000, true);
+                    playback.fades().configure(500, 8000, true, null);
                     try { playback.setQueue(address, "fixture", user, album, 0, null, null); }
                     catch (org.json.JSONException malformed) { throw new AssertionError(malformed); }
                 });
@@ -315,7 +315,7 @@ public final class PlaybackInterruptionTest {
                         && player.isPlaying() && player.getCurrentPosition() < 180 && player.getVolume() > .95f);
                 assertTrue("Album tracks advance at the end", lastBoundary.get() > 3800);
                 instrumentation.runOnMainSync(() -> {
-                    playback.fades().configure(0, 0, true);
+                    playback.fades().configure(0, 0, true, SmartFadePlan.DEFAULT_LIMIT_MS);
                     try { playback.setQueue(address, "fixture", user, queue, 0, null, null); }
                     catch (org.json.JSONException malformed) { throw new AssertionError(malformed); }
                 });
@@ -335,7 +335,7 @@ public final class PlaybackInterruptionTest {
                 if (playback != null) instrumentation.runOnMainSync(() -> {
                     playback.command("clear", 0, -1);
                     if (previous[0] != null) playback.fades().configure(previous[0].optInt("fadeInMs"),
-                            previous[0].optInt("fadeOutMs"), previous[0].optBoolean("smart"));
+                            previous[0].optInt("fadeOutMs"), previous[0].optBoolean("smart"), previous[0].optInt("smartMaxMs"));
                 });
                 app.unbindService(binding);
             }
