@@ -30,6 +30,7 @@ import androidx.media3.common.util.TraceUtil;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.common.util.Util;
 import androidx.media3.decoder.CryptoConfig;
+import androidx.media3.exoplayer.DecoderReuseEvaluation;
 import androidx.media3.exoplayer.audio.AudioRendererEventListener;
 import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.audio.AudioSink.SinkFormatSupport;
@@ -109,6 +110,26 @@ public final class FfmpegAudioRenderer extends DecoderAudioRenderer<FfmpegAudioD
   @Override
   public @AdaptiveSupport int supportsMixedMimeTypeAdaptation() {
     return ADAPTIVE_NOT_SEAMLESS;
+  }
+
+  @Override
+  protected DecoderReuseEvaluation canReuseDecoder(String name, Format previous, Format next) {
+    // ALAC packets are independently decodable with the same magic cookie. Keep feeding the
+    // existing decoder so a natural queue transition does not need to drain and recreate it.
+    // Media3 configures sink trimming when it initializes a decoder, so keep that path for edits.
+    if (MimeTypes.AUDIO_ALAC.equals(previous.sampleMimeType)
+        && MimeTypes.AUDIO_ALAC.equals(next.sampleMimeType)
+        && previous.sampleRate > 0 && previous.sampleRate == next.sampleRate
+        && previous.channelCount > 0 && previous.channelCount == next.channelCount
+        && previous.encoderDelay == 0 && previous.encoderPadding == 0
+        && next.encoderDelay == 0 && next.encoderPadding == 0
+        && previous.initializationData.size() == 1
+        && previous.initializationData.get(0).length == 24
+        && previous.initializationDataEquals(next)) {
+      return new DecoderReuseEvaluation(
+          name, previous, next, DecoderReuseEvaluation.REUSE_RESULT_YES_WITHOUT_RECONFIGURATION, 0);
+    }
+    return super.canReuseDecoder(name, previous, next);
   }
 
   /**

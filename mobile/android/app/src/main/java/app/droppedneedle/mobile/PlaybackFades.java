@@ -32,7 +32,7 @@ final class PlaybackFades implements Player.Listener {
     private final Runnable update = this::refresh;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Supplier<SmartFadeAudio.Reader> analysis;
-    private final BooleanSupplier permitsMix;
+    private final BooleanSupplier permitsMix, shuffledQueue;
     private int fadeIn, fadeOut, smartMaxMs;
     private boolean smart, advancing, closed, updating;
     private Boundary upcoming, mixing;
@@ -53,15 +53,17 @@ final class PlaybackFades implements Player.Listener {
     }
 
     PlaybackFades(Context context, Player player, Supplier<SmartFadeAudio.Reader> analysis, BooleanSupplier permitsMix) {
-        this(context, player, analysis, permitsMix, new PlaybackSound(context));
+        this(context, player, analysis, permitsMix, player::getShuffleModeEnabled, new PlaybackSound(context));
     }
 
-    PlaybackFades(Context context, Player player, Supplier<SmartFadeAudio.Reader> analysis, BooleanSupplier permitsMix, PlaybackSound sound) {
+    PlaybackFades(Context context, Player player, Supplier<SmartFadeAudio.Reader> analysis, BooleanSupplier permitsMix,
+            BooleanSupplier shuffledQueue, PlaybackSound sound) {
         this.sound = sound;
         this.player = player;
         this.context = context.getApplicationContext();
         this.analysis = analysis;
         this.permitsMix = permitsMix;
+        this.shuffledQueue = shuffledQueue;
         preferences = context.getSharedPreferences("dn_track_fades", Context.MODE_PRIVATE);
         int previous = allowed(preferences.getInt("milliseconds", 0));
         fadeIn = allowed(preferences.getInt("fadeInMs", previous));
@@ -117,7 +119,9 @@ final class PlaybackFades implements Player.Listener {
     @Override public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
         if (automaticAdvance(item)) { gaplessIntro = item; return; }
         boolean natural = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT;
-        gaplessIntro = natural && upcoming != null && upcoming.measured && upcoming.overlap == 0 && same(upcoming.to, item)
+        int index = player.getCurrentMediaItemIndex();
+        boolean album = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && orderedAlbumBoundary(index - 1, index);
+        gaplessIntro = album || natural && upcoming != null && upcoming.measured && upcoming.overlap == 0 && same(upcoming.to, item)
                 ? item : null;
         discardUpcoming();
         finishMix();
@@ -157,11 +161,15 @@ final class PlaybackFades implements Player.Listener {
         main.post(update);
     }
 
+    private boolean orderedAlbumBoundary(int from, int to) {
+        if (from < 0 || to != from + 1 || to >= player.getMediaItemCount()
+                || player.getRepeatMode() == Player.REPEAT_MODE_ONE || shuffledQueue.getAsBoolean()
+                || !permitsMix.getAsBoolean()) return false;
+        return SmartFadePlan.albumOrder(SmartFadeAudio.metadata(player.getMediaItemAt(from)),
+                SmartFadeAudio.metadata(player.getMediaItemAt(to)));
+    }
+
     private void prepare(Boundary pair) {
-        if (SmartFadePlan.albumOrder(SmartFadeAudio.metadata(pair.from), SmartFadeAudio.metadata(pair.to))) {
-            pair.measured = true;
-            return;
-        }
         TrackWaveform.Job job = new TrackWaveform.Job("transition", 32_000);
         pair.job = job;
         SmartFadeAudio.Reader reader = analysis.get(); // captures this queue's authenticated account
@@ -253,8 +261,11 @@ final class PlaybackFades implements Player.Listener {
             }
         }
 
-        int next = mayMix && player.getRepeatMode() != Player.REPEAT_MODE_ONE ? player.getNextMediaItemIndex() : C.INDEX_UNSET;
-        MediaItem nextItem = next == C.INDEX_UNSET || next == player.getCurrentMediaItemIndex() ? null : player.getMediaItemAt(next);
+        int current = player.getCurrentMediaItemIndex();
+        int next = player.getNextMediaItemIndex();
+        boolean album = orderedAlbumBoundary(current, next);
+        MediaItem nextItem = mayMix && !album && next != C.INDEX_UNSET && next != current
+                && player.getRepeatMode() != Player.REPEAT_MODE_ONE ? player.getMediaItemAt(next) : null;
         if (upcoming != null && (!same(item, upcoming.from) || !same(nextItem, upcoming.to))) discardUpcoming();
         if (nextItem != null && duration > 0 && upcoming == null && player.isPlaying()) {
             long beforePrepare = duration - position - PREPARE_AHEAD_MS;
@@ -266,7 +277,7 @@ final class PlaybackFades implements Player.Listener {
         if (mixing != null) { schedule(24); return; }
 
         int in = same(gaplessIntro, item) ? 0 : fadeIn;
-        int out = upcoming != null && upcoming.measured ? 0 : fadeOut;
+        int out = album || upcoming != null && upcoming.measured ? 0 : fadeOut;
         if (upcoming != null && upcoming.measured && upcoming.overlap > 0 && player.isPlaying()) {
             long beforeMix = duration - position - upcoming.overlap;
             if (beforeMix > 0) delay = Math.min(delay, beforeMix);

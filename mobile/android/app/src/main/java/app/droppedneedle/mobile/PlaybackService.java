@@ -337,7 +337,7 @@ public final class PlaybackService extends MediaLibraryService {
             @Override public void cancel(Runnable task) { main.removeCallbacks(task); }
         }, http);
         fades = new PlaybackFades(this, local, () -> SmartFadeAudio.library(access, http),
-                () -> player.destination().isEmpty() && !sleep.active(), sound);
+                () -> player.destination().isEmpty() && !sleep.active(), this::queueShuffled, sound);
         connectivity = getSystemService(ConnectivityManager.class);
         playbackNetwork = StreamProfiles.active(this);
         if (connectivity != null) {
@@ -551,6 +551,12 @@ public final class PlaybackService extends MediaLibraryService {
                     .setUri(stream).setTag(track).setMediaMetadata(metadata.build()).build());
         }
         return items;
+    }
+
+    private boolean queueShuffled() {
+        LibraryWindow smart = pager.smartWindow();
+        return player.getShuffleModeEnabled() || order.shuffled()
+                || smart != null && smart.smartOrder != null && smart.smartOrder.shuffled;
     }
 
     private int repeatMode() { return repeatLibrary ? Player.REPEAT_MODE_ALL : player.getRepeatMode(); }
@@ -1218,6 +1224,7 @@ public final class PlaybackService extends MediaLibraryService {
                     order.toggle(player, history);
                     if (history != null) persisted = SavedQueue.flushShuffle(history);
                 } finally { changingWindow = false; }
+                fades.refresh();
                 break;
             case "move":
                 if (item >= 0 && item < count && to >= 0 && to < count) {
@@ -1425,8 +1432,7 @@ public final class PlaybackService extends MediaLibraryService {
             result.put("upNext", order.pending(player));
         }
         result.put("repeat", repeat == Player.REPEAT_MODE_ONE ? "one" : repeat == Player.REPEAT_MODE_ALL ? "all" : "off");
-        LibraryWindow smart = pager.smartWindow();
-        result.put("shuffled", order.shuffled() || smart != null && smart.smartOrder != null && smart.smartOrder.shuffled);
+        result.put("shuffled", queueShuffled());
         result.put("hasPreviousQueue", previousQueue != null);
         result.put("autoplay", autoplay);
         if (radioProblem != null) result.put("autoplayProblem", radioProblem);
