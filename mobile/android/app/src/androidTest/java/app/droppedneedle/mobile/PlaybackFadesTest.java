@@ -23,6 +23,30 @@ import static org.junit.Assert.*;
 @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 @RunWith(AndroidJUnit4.class)
 public final class PlaybackFadesTest {
+    @Test public void songFadesStayWithTheirAccountAfterAPlayerRestart() {
+        Instrumentation test = InstrumentationRegistry.getInstrumentation();
+        Context app = test.getTargetContext();
+        String server = "https://fade-test.invalid/", id = "shared-track";
+        test.runOnMainSync(() -> {
+            ExoPlayer player = new ExoPlayer.Builder(app).build();
+            PlaybackFades fades = new PlaybackFades(app, player, () -> null, () -> false);
+            try {
+                fades.setOwner(server, "fixture-one");
+                fades.songTransition(id, "custom", 500, 2000);
+                fades.setOwner(server, "fixture-two");
+                assertEquals("inherit", fades.songTransition(id, null, 0, 0).optString("mode"));
+                fades.release();
+                fades = new PlaybackFades(app, player, () -> null, () -> false);
+                fades.setOwner(server, "fixture-one");
+                assertEquals(2000, fades.songTransition(id, null, 0, 0).optInt("fadeOutMs"));
+                fades.songTransition(id, "inherit", 0, 0);
+                assertEquals("inherit", fades.songTransition(id, null, 0, 0).optString("mode"));
+            } finally {
+                fades.release(); player.release();
+            }
+        });
+    }
+
     @Test public void orderedAlbumSkipsBothBoundaryFadesWithSmartOff() throws Exception {
         Instrumentation test = InstrumentationRegistry.getInstrumentation();
         Context app = test.getTargetContext();

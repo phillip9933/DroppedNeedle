@@ -37,6 +37,7 @@ test.beforeEach(async ({ page }) => {
 				'cancelAutomatic'
 			],
 			DNPlayer: [
+				'songTransition',
 				'getState',
 				'command',
 				'restore',
@@ -243,6 +244,19 @@ test.beforeEach(async ({ page }) => {
 						return;
 					}
 					if (plugin === 'DNPlayer') {
+						if (method === 'songTransition') {
+							if (
+								opts.serverUrl !== 'https://library.example/dn' ||
+								opts.userId !== 'fixture-id' ||
+								opts.trackId !== 'saved'
+							)
+								throw Error('Wrong song or account');
+							if (opts.mode) sessionStorage.setItem('song-fade-rule', JSON.stringify(opts));
+							return JSON.parse(
+								sessionStorage.getItem('song-fade-rule') ??
+									'{"mode":"inherit","fadeInMs":0,"fadeOutMs":0}'
+							);
+						}
 						if (method === 'command' && opts.action === 'toggle')
 							sessionStorage.setItem('toggled-playback', '1');
 						if (method === 'findOutputs') {
@@ -944,4 +958,33 @@ test('a native shared song opens Search after sign-in and again when the app is 
 	await page.getByRole('navigation').getByRole('button', { name: 'Home', exact: true }).click();
 	await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 	await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+});
+
+test('now playing edits independent fades for this song and restores playback defaults', async ({
+	page
+}) => {
+	await page.addInitScript(() => {
+		sessionStorage.setItem('reconnected', '1');
+		sessionStorage.setItem('restored-song', 'Night service');
+	});
+	await deliverApproval(page);
+	await page.getByRole('button', { name: 'Open player for Night service' }).click();
+	await page.getByRole('button', { name: 'More actions', exact: true }).click();
+	await page.getByText('Fades for this song', { exact: true }).click();
+	const mode = page.getByRole('combobox', { name: 'Transition', exact: true });
+	await chooseOption(mode, 'custom');
+	await chooseOption(page.getByRole('combobox', { name: 'Fade out', exact: true }), '2000');
+	await expect
+		.poll(() =>
+			page.evaluate(() => JSON.parse(sessionStorage.getItem('song-fade-rule') ?? 'null')?.fadeOutMs)
+		)
+		.toBe(2000);
+	await chooseOption(mode, 'off');
+	await expect(page.getByRole('combobox', { name: 'Fade out', exact: true })).toHaveCount(0);
+	await chooseOption(mode, 'inherit');
+	await expect
+		.poll(() =>
+			page.evaluate(() => JSON.parse(sessionStorage.getItem('song-fade-rule') ?? 'null')?.mode)
+		)
+		.toBe('inherit');
 });

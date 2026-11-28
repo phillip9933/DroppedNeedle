@@ -742,6 +742,7 @@ public final class PlaybackService extends MediaLibraryService {
         authorizeReports(next);
         sound.loudness.reset();
         access = next;
+        fades.setOwner(next.base.toString(), next.userId);
         autoplay = autoplaySetting(next.base.toString(), next.userId, null);
         stopFadeWatches();
         stopFadeProfileWatch = next.profiles.watch(() -> { fades.sourceChanged(); updateReadAhead(); });
@@ -982,6 +983,11 @@ public final class PlaybackService extends MediaLibraryService {
 
     PlaybackEqualizer equalizer() { return equalizer; }
 
+    boolean playbackOwner(String server, String user) {
+        return access != null && server != null && user != null && user.equals(access.userId)
+                && access.base.equals(HttpUrl.parse(server));
+    }
+
     PlaybackFades fades() { return fades; }
     RoutedPlayer output() { return player; }
 
@@ -1179,6 +1185,7 @@ public final class PlaybackService extends MediaLibraryService {
             stopFadeWatches();
             sound.loudness.reset();
             access = null;
+            fades.setOwner(null, null);
             player.setRepeatMode(Player.REPEAT_MODE_OFF);
             stopSelf();
             return persisted;
@@ -1355,6 +1362,27 @@ public final class PlaybackService extends MediaLibraryService {
         int depth = PlaybackStreamDepth.bits(format);
         if (depth > 0) out.put("bitDepth", depth);
         return out;
+    }
+
+    JSObject playbackLevels(boolean active, boolean spectrum) {
+        JSObject result = new JSObject();
+        if (!active || !player.destination().isEmpty() || !localPlayback.isPlaying()) {
+            sound.primary.meter.stop();
+        } else {
+            long now = System.nanoTime();
+            long levels = sound.primary.meter.read(now);
+            int[] bands = sound.primary.meter.spectrum(spectrum, now);
+            if (bands != null) {
+                JSArray values = new JSArray();
+                for (int band : bands) values.put(band);
+                result.put("bands", values);
+            }
+            if (levels >= 0) {
+                result.put("left", DecodedLevelMeter.left(levels));
+                result.put("right", DecodedLevelMeter.right(levels));
+            }
+        }
+        return result;
     }
 
     JSObject signalPath() {

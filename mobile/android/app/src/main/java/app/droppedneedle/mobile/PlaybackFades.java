@@ -33,6 +33,8 @@ final class PlaybackFades implements Player.Listener {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Supplier<SmartFadeAudio.Reader> analysis;
     private final BooleanSupplier permitsMix, shuffledQueue;
+    private SharedPreferences songRules;
+    private String ownerKey;
     private int fadeIn, fadeOut, smartMaxMs;
     private boolean smart, advancing, closed, updating;
     private Boundary upcoming, mixing;
@@ -110,6 +112,53 @@ final class PlaybackFades implements Player.Listener {
         preferences.edit().remove("milliseconds").putInt("fadeInMs", fadeIn)
                 .putInt("fadeOutMs", fadeOut).putBoolean("smart", smart).putInt("smartMaxMs", smartMaxMs).apply();
         refresh();
+    }
+
+    void setOwner(String server, String user) {
+        String nextKey = user == null || server == null ? null : OfflineStore.digest(server + "\n" + user);
+        if (java.util.Objects.equals(ownerKey, nextKey)) return;
+        ownerKey = nextKey;
+        songRules = nextKey == null ? null : context.getSharedPreferences("dn_song_fades_" + nextKey, Context.MODE_PRIVATE);
+        discardUpcoming();
+        finishMix();
+    }
+
+    private int songRule(MediaItem item) {
+        return songRules == null || item == null ? -1 : songRules.getInt(item.mediaId, -1);
+    }
+    // -1 inherits the playback profile, 0 opts out, positive values store two independent times.
+    static int encodeSongRule(String mode, int in, int out) {
+        switch (mode) {
+            case "inherit": return -1;
+            case "off": return 0;
+            case "custom":
+                if (allowed(in) == in && allowed(out) == out) return 1 + in * 10000 + out;
+                break;
+            default: break;
+        }
+        throw new IllegalArgumentException("Invalid song fade settings.");
+    }
+    static int songEdge(int rule, boolean intro, int fallback) {
+        if (rule < 0) return fallback;
+        if (rule == 0) return 0;
+        return intro ? (rule - 1) / 10000 : (rule - 1) % 10000;
+    }
+    JSObject songTransition(String id, String mode, int in, int out) {
+        if (songRules == null || id == null || id.isEmpty() || id.length() > 256)
+            throw new IllegalArgumentException("Song fade settings are unavailable.");
+        if (mode != null) {
+            int rule = encodeSongRule(mode, in, out);
+            SharedPreferences.Editor editor = songRules.edit();
+            if (rule < 0) editor.remove(id); else editor.putInt(id, rule);
+            editor.apply();
+            discardUpcoming(); finishMix(); refresh();
+        }
+        int rule = songRules.getInt(id, -1);
+        JSObject result = new JSObject();
+        result.put("mode", rule < 0 ? "inherit" : rule == 0 ? "off" : "custom");
+        result.put("fadeInMs", songEdge(rule, true, fadeIn));
+        result.put("fadeOutMs", songEdge(rule, false, fadeOut));
+        return result;
     }
 
     private static boolean same(MediaItem a, MediaItem b) { return a == b || a != null && a.equals(b); }
@@ -242,7 +291,8 @@ final class PlaybackFades implements Player.Listener {
         long duration = player.getDuration();
         if (duration <= 0) duration = SmartFadeAudio.durationMs(item);
         long position = player.getCurrentPosition();
-        boolean mayMix = smart && permitsMix.getAsBoolean() && item != null && player.getPlayWhenReady()
+        int rule = songRule(item);
+        boolean mayMix = rule < 0 && smart && permitsMix.getAsBoolean() && item != null && player.getPlayWhenReady()
                 && player.getPlaybackSuppressionReason() == Player.PLAYBACK_SUPPRESSION_REASON_NONE
                 && player.getPlayerError() == null && player.getPlaybackState() != Player.STATE_IDLE;
         long delay = Long.MAX_VALUE;
@@ -266,6 +316,7 @@ final class PlaybackFades implements Player.Listener {
         boolean album = orderedAlbumBoundary(current, next);
         MediaItem nextItem = mayMix && !album && next != C.INDEX_UNSET && next != current
                 && player.getRepeatMode() != Player.REPEAT_MODE_ONE ? player.getMediaItemAt(next) : null;
+        if (songRule(nextItem) >= 0) nextItem = null;
         if (upcoming != null && (!same(item, upcoming.from) || !same(nextItem, upcoming.to))) discardUpcoming();
         if (nextItem != null && duration > 0 && upcoming == null && player.isPlaying()) {
             long beforePrepare = duration - position - PREPARE_AHEAD_MS;
@@ -276,8 +327,8 @@ final class PlaybackFades implements Player.Listener {
         }
         if (mixing != null) { schedule(24); return; }
 
-        int in = same(gaplessIntro, item) ? 0 : fadeIn;
-        int out = album || upcoming != null && upcoming.measured ? 0 : fadeOut;
+        int in = same(gaplessIntro, item) ? 0 : songEdge(rule, true, fadeIn);
+        int out = album || upcoming != null && upcoming.measured ? 0 : songEdge(rule, false, fadeOut);
         if (upcoming != null && upcoming.measured && upcoming.overlap > 0 && player.isPlaying()) {
             long beforeMix = duration - position - upcoming.overlap;
             if (beforeMix > 0) delay = Math.min(delay, beforeMix);
@@ -299,7 +350,7 @@ final class PlaybackFades implements Player.Listener {
                 // Seeking into the planned overlap must never replay the old tail.
                 upcoming.measured = false;
                 upcoming.close();
-                out = fadeOut;
+                out = songEdge(rule, false, fadeOut);
             }
         }
         level(player, item == null ? 1 : SmartFadePlan.manual(position, duration, in, out));

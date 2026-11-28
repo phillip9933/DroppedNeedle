@@ -172,12 +172,14 @@ final class PlaybackSound {
                         if (track.getState() == AudioTrack.STATE_INITIALIZED) output.accept(track);
                         return track;
                     });
-                return new PrecisionAudioSink(builder.build(), gain);
+                AudioSink sink = new PrecisionAudioSink(builder.build(), gain);
+                return output == null ? sink : gain.meter.observe(sink);
             }
         }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
     }
 
     static final class GainProcessor extends BaseAudioProcessor {
+        final DecodedLevelMeter meter = new DecodedLevelMeter();
         volatile float factor = 1;
         @Override
         protected AudioFormat onConfigure(AudioFormat input) {

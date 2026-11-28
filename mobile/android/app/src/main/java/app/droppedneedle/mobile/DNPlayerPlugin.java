@@ -162,6 +162,15 @@ public final class DNPlayerPlugin extends Plugin {
         call.resolve(result);
     }
 
+    @PluginMethod public void songTransition(PluginCall call) {
+        execute(call, service -> {
+            if (!service.playbackOwner(call.getString("serverUrl"), call.getString("userId")))
+                throw new IllegalStateException("Playback account changed.");
+            call.resolve(service.fades().songTransition(call.getString("trackId"), call.getString("mode"),
+                    call.getInt("fadeInMs", 0), call.getInt("fadeOutMs", 0)));
+        });
+    }
+
     @PluginMethod public void getTrackFade(PluginCall call) {
         execute(call, p -> call.resolve(p.fades().settings()));
     }
@@ -194,6 +203,10 @@ public final class DNPlayerPlugin extends Plugin {
 
     @PluginMethod public void getState(PluginCall call) { execute(call, p -> call.resolve(p.snapshot(call.getString("knownQueue")))); }
     @PluginMethod public void signalPath(PluginCall call) { execute(call, p -> call.resolve(p.signalPath())); }
+
+    @PluginMethod public void playbackLevels(PluginCall call) {
+        execute(call, p -> call.resolve(p.playbackLevels(call.getBoolean("active", false), call.getBoolean("spectrum", false))));
+    }
 
     @PluginMethod public void waveform(PluginCall call) {
         execute(call, p -> p.readWaveform(call.getString("trackId", ""), call.getString("request", ""), call::resolve));

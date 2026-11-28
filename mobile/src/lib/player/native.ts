@@ -45,7 +45,19 @@ interface OutputBridge {
 	stopCasting(): Promise<OutputState>;
 	castScreen(): Promise<void>;
 }
+export interface SongTransition {
+	mode: 'inherit' | 'off' | 'custom';
+	fadeInMs: number;
+	fadeOutMs: number;
+}
 interface FadeBridge {
+	songTransition(
+		options: {
+			serverUrl: string;
+			userId: string;
+			trackId: string;
+		} & Partial<SongTransition>
+	): Promise<SongTransition>;
 	getTrackFade(): Promise<Partial<TrackFades> & { milliseconds?: number }>;
 	setTrackFade(options: TrackFades): Promise<void>;
 }
@@ -55,6 +67,10 @@ export const nativePlayer = registerPlugin<
 		OutputBridge &
 		FadeBridge & {
 			signalPath(): Promise<SignalOutput>;
+			playbackLevels(options: {
+				active: boolean;
+				spectrum?: boolean;
+			}): Promise<{ left?: number; right?: number; bands?: number[] }>;
 			storeSmartPage(
 				options: PlayerAccess & {
 					snapshot: string;

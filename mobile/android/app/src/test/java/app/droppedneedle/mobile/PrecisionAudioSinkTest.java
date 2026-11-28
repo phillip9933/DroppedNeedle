@@ -32,7 +32,8 @@ public final class PrecisionAudioSinkTest {
         gain.factor = .5f;
         // Both values would disappear on conversion to signed 16-bit. Include a nonzero input offset.
         ByteBuffer source = ByteBuffer.wrap(new byte[]{77, 77, 1, 0, 0, -1, -1, -1,
-                3, 0, 0, -3, -1, -1}).position(2);
+                3, 0, 0, -3, -1, -1});
+        source.position(2);
         output.writeLimit = 8;
         assertFalse(sink.handleBuffer(source, PTS, 1));
         assertEquals(8, source.position());
@@ -56,7 +57,8 @@ public final class PrecisionAudioSinkTest {
                 source = floats(0x1p-23f, -1);
             } else {
                 ByteOrder order = encoding == C.ENCODING_PCM_32BIT ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN;
-                source = ByteBuffer.allocate(8).order(order).putInt(256).putInt(Integer.MIN_VALUE).flip();
+                source = ByteBuffer.allocate(8).order(order).putInt(256).putInt(Integer.MIN_VALUE);
+                source.flip();
             }
             gain.factor = 2;
             assertTrue(sink.handleBuffer(source, PTS, 1));
@@ -123,7 +125,8 @@ public final class PrecisionAudioSinkTest {
         sink.setAudioSessionId(12);
         gain.factor = .5f;
         output.rejectNext = true;
-        ByteBuffer source = floats(.875f, -.875f, .75f, -.25f).position(8);
+        ByteBuffer source = floats(.875f, -.875f, .75f, -.25f);
+        source.position(8);
         assertTrue(sink.handleBuffer(source, PTS, 1));
         assertEquals(source.limit(), source.position());
         assertEquals(Arrays.asList(C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_16BIT), output.encodings);
@@ -157,7 +160,8 @@ public final class PrecisionAudioSinkTest {
     private static ByteBuffer floats(float... values) {
         ByteBuffer samples = ByteBuffer.allocate(values.length * Float.BYTES).order(ByteOrder.LITTLE_ENDIAN);
         for (float value : values) samples.putFloat(value);
-        return samples.flip();
+        samples.flip();
+        return samples;
     }
 
     private static final class RecordingSink extends ForwardingAudioSink {
