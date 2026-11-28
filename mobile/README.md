@@ -83,6 +83,8 @@ Set the playback bar to a standard line, animated wave or the song’s measured 
 
 Tap the quality badge or choose **More actions → Signal path** to see the library file, the stream actually opened, and the audio output. A 24-bit stream can have a different output format. Android reports the format it sends to the system. iPhone reports the active audio session rate and channel count. The system or a connected receiver can convert the audio after this point.
 
+At normal speed, Android sends eligible high-resolution audio to the system as 32-bit float PCM. ReplayGain applies to the float samples, and the equalizer uses the same Android audio session. Playback uses the standard 16-bit path when the output rejects float PCM, the stream needs delay or padding trimmed, or playback runs at a different speed. Signal path shows which format the app is using.
+
 When a synced lyric line contains word timestamps, the player highlights the current word and clears the highlight during a marked pause. Seeking the song updates the highlight in both the artwork view and the full-screen lyrics view. A line-timed lyric still follows the current line, and untimed lyrics can be read at any position.
 
 Layouts are stored on the phone for each DN server and account. **Settings → Account → Account-wide content visibility** controls the account-wide visibility of DN’s Home and Discover content. Administrators can also configure sidebar visibility there. DN reports when a section depends on an unavailable integration.
