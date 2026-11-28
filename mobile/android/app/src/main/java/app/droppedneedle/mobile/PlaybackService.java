@@ -1350,9 +1350,10 @@ public final class PlaybackService extends MediaLibraryService {
         JSObject out = new JSObject();
         out.put("format", codec);
         if (format.sampleRate > 0) out.put("sampleRate", format.sampleRate);
+        if (format.channelCount > 0) out.put("channels", format.channelCount);
         if (format.averageBitrate > 0) out.put("bitrate", Math.round(format.averageBitrate / 1000f));
-        if (androidx.media3.common.util.Util.isEncodingLinearPcm(format.pcmEncoding))
-            out.put("bitDepth", androidx.media3.common.util.Util.getPcmFrameSize(format.pcmEncoding, 1) * 8);
+        int depth = PlaybackStreamDepth.bits(format);
+        if (depth > 0) out.put("bitDepth", depth);
         return out;
     }
 

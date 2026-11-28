@@ -2,6 +2,7 @@ package app.droppedneedle.mobile;
 
 import android.content.Context;
 import android.media.AudioDeviceInfo;
+import android.media.AudioFormat;
 import android.media.AudioRouting;
 import android.media.AudioTrack;
 import android.os.Build;
@@ -90,6 +91,15 @@ final class PlaybackEqualizer {
             if (device == null) return;
             int rate = track.getSampleRate();
             if (rate > 0) result.put("outputRate", rate);
+            int channels = track.getChannelCount();
+            if (channels > 0) result.put("outputChannels", channels);
+            switch (track.getAudioFormat()) {
+                case AudioFormat.ENCODING_PCM_8BIT: result.put("outputPcm", "8-bit"); break;
+                case AudioFormat.ENCODING_PCM_16BIT: result.put("outputPcm", "16-bit"); break;
+                case AudioFormat.ENCODING_PCM_24BIT_PACKED: result.put("outputPcm", "24-bit"); break;
+                case AudioFormat.ENCODING_PCM_32BIT: result.put("outputPcm", "32-bit"); break;
+                case AudioFormat.ENCODING_PCM_FLOAT: result.put("outputPcm", "float"); break;
+            }
             String name = device.getProductName() == null ? "" : device.getProductName().toString();
             if (!name.isEmpty()) result.put("destination", name);
             switch (device.getType()) {

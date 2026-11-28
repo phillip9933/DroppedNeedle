@@ -439,7 +439,15 @@ async function androidBridge(page: Page, pausedTrack = false) {
 				'cancelAutomatic',
 				'downloadNotificationSettings'
 			],
-			DNPlayer: ['restore', 'getState', 'addListener', 'removeListener', 'setSession', 'configure']
+			DNPlayer: [
+				'restore',
+				'getState',
+				'signalPath',
+				'addListener',
+				'removeListener',
+				'setSession',
+				'configure'
+			]
 		};
 		const secure = new Map<string, string>();
 		let settings: Record<string, unknown> = {
@@ -501,6 +509,8 @@ async function androidBridge(page: Page, pausedTrack = false) {
 						if (method === 'syncCollections') return { saved: 0 };
 						return settings;
 					}
+					if (plugin === 'DNPlayer' && method === 'signalPath')
+						return JSON.parse(sessionStorage.getItem('fixtureSignalPath') ?? '{}');
 					if (plugin === 'DNPlayer' && preview && (method === 'getState' || method === 'restore')) {
 						sessionStorage.setItem(
 							'nativeSnapshots',
@@ -520,6 +530,7 @@ async function androidBridge(page: Page, pausedTrack = false) {
 							playing: false,
 							position: 0,
 							duration: 190,
+							quality: { format: 'ALAC', sampleRate: 96000, bitDepth: 24, channels: 2 },
 							repeat: 'off'
 						};
 					}
@@ -537,6 +548,40 @@ async function androidBridge(page: Page, pausedTrack = false) {
 		});
 	}, pausedTrack);
 }
+
+test('Android signal path separates a hi-res stream from the app output format', async ({
+	page
+}) => {
+	await fixture(page);
+	await androidBridge(page, true);
+	await login(page);
+	await page.evaluate(() =>
+		sessionStorage.setItem(
+			'fixtureSignalPath',
+			JSON.stringify({
+				id: 't0',
+				route: 'usb',
+				destination: 'Review DAC',
+				outputRate: 48000,
+				outputChannels: 2,
+				outputPcm: '16-bit'
+			})
+		)
+	);
+	await page.getByRole('button', { name: 'Open player for Held over' }).click();
+	await page.getByRole('button', { name: 'More actions', exact: true }).click();
+	await page.getByRole('button', { name: 'Signal path', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Signal path' });
+	await expect(dialog.getByText('ALAC · 96 kHz · 24-bit', { exact: true })).toBeVisible();
+	const output = dialog
+		.locator('section')
+		.filter({ has: page.getByRole('heading', { name: 'Output device' }) });
+	await expect(output.getByText('App output sample rate', { exact: true })).toBeVisible();
+	await expect(output.getByText('48 kHz', { exact: true })).toBeVisible();
+	await expect(output.getByText('Output channels', { exact: true })).toBeVisible();
+	await expect(output.getByText('Review DAC', { exact: false })).toBeVisible();
+	await expect(output.getByText('16-bit PCM', { exact: true })).toBeVisible();
+});
 
 test('Android keeps source, quality and read-ahead independent and requires a reviewed diagnostic export', async ({
 	page
